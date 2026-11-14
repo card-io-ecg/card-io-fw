@@ -43,8 +43,8 @@ mod tests {
     const HIL_PARTITION: &str = "hil";
 
     // The values of `NEUTRAL_REGISTRATION` and `NEUTRAL_TOKEN` in `network_services::pairing::test`.
-    const NEUTRAL_REGISTRATION: &str = "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMjU2IiwieCI6ImJfQTdsSkpCemgydDFEVVo1cFlPQ29XMEdtbWdYREtCQTZvcnpoV1V5aFkiLCJ5IjoiUEU5MU9sV19BZHhUOXNDd3gtN25pMERHXzMwbHFXNGlncm1KenZjY0ZFbyJ9fQ.eyJuYW1lIjoiY2FyZGlvLWExYjJjM2Q0ZTVmNiIsImNvZGVfbWFjIjoiNEItbG5GU0xGbDJTNmNXV0J4SWRKZmFlNVFlVEE2UHVncHZBM0xTc3cyNCJ9.zBs3SmYaY6Tm-UNyIbsz37r74B648gG4ZMDXPj4Pz-4lXajle9vvMa9TtD6uxztsRvvt_tvfyGia1QjVx-EIjg";
-    const NEUTRAL_TOKEN: &str = "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjYXJkaW8tYTFiMmMzZDRlNWY2IiwianRpIjoiNDIiLCJodG0iOiJERUxFVEUiLCJodHUiOiIvYXBpL2RldmljZXMvY2FyZGlvLWExYjJjM2Q0ZTVmNiJ9.XDluue20BrBIDZT1EPSERhzOZNhQkwyVjwCf7CbOZJUxZAumPtpWlJdNWbNttzhxBSBipO0gxqaMQmlduJfXzg";
+    const NEUTRAL_REGISTRATION: &str = "eyJhbGciOiJFUzM4NCIsInR5cCI6IkpXVCIsImp3ayI6eyJrdHkiOiJFQyIsImNydiI6IlAtMzg0IiwieCI6IlEtT3ZLZzI1Q0dkUWwyaDNaUTlDYlNGWHBGNFEzbVJ2LUZjWml5SnQ4TlN5SkRRSTREdW5FZG5EVEZITE5FUVQiLCJ5IjoiM1JManpxSU5VUkx3YXdneDB1b1RtNk5BWWZneERwZEVfUmpaRmU4MDl2TEdjT05NWS02NEM4eGhQc3VSOHNHVyJ9fQ.eyJuYW1lIjoiY2FyZGlvLWExYjJjM2Q0ZTVmNiIsImNvZGVfbWFjIjoiYXFJQ1QyVzE3QUxkZV9WbkhNRlA1WFhLcVZiQUptRzB5M05NcEo0RFV6QSJ9";
+    const NEUTRAL_TOKEN: &str = "eyJhbGciOiJFUzM4NCIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjYXJkaW8tYTFiMmMzZDRlNWY2IiwianRpIjoiNDIiLCJodG0iOiJERUxFVEUiLCJodHUiOiIvYXBpL2RldmljZXMvY2FyZGlvLWExYjJjM2Q0ZTVmNiJ9";
 
     struct Board {
         flash: FLASH<'static>,
@@ -62,6 +62,21 @@ mod tests {
 
         let systimer = SystemTimer::new(peripherals.SYSTIMER);
         esp_rtos::start(systimer.alarm0);
+
+        // The signing test runs the embassy-crypto drivers.
+        #[cfg(feature = "wifi")]
+        use embassy_crypto_rustcrypto as _;
+        #[cfg(feature = "wifi")]
+        crypto_drivers::start(crypto_drivers::Peripherals {
+            aes: peripherals.AES,
+            aes_dma: cfg_select! {
+                feature = "esp32s3" => peripherals.DMA_CH2,
+                _ => peripherals.DMA_CH1,
+            },
+            sha: peripherals.SHA,
+            #[cfg(feature = "esp32c6")]
+            ecc: peripherals.ECC,
+        });
 
         Board {
             flash: peripherals.FLASH,
@@ -95,7 +110,7 @@ mod tests {
     }
 
     fn neutral_key() -> SigningKey {
-        SigningKey::from_bytes(&[1; 32].into()).expect("the neutral key is a valid scalar")
+        SigningKey::from_bytes(&[1; 48]).expect("the neutral key is a valid scalar")
     }
 
     /// Remounts the store with a `device_key` record of any content. `FileSystem` saves only
@@ -301,10 +316,14 @@ mod tests {
     async fn a_key_record_of_the_wrong_length_loads_as_none(board: Board) {
         let fs = mount_erased(board.flash).await;
 
-        let mut fs = remount_with_key_record(fs, &[1; 31]).await;
+        // The P-256 key of older firmware.
+        let mut fs = remount_with_key_record(fs, &[1; 32]).await;
         assert!(fs.load_key().await.is_none());
 
-        let mut fs = remount_with_key_record(fs, &[1; 33]).await;
+        let mut fs = remount_with_key_record(fs, &[1; 47]).await;
+        assert!(fs.load_key().await.is_none());
+
+        let mut fs = remount_with_key_record(fs, &[1; 49]).await;
         assert!(fs.load_key().await.is_none());
 
         let mut fs = remount_with_key_record(fs, &[]).await;
@@ -315,10 +334,10 @@ mod tests {
     async fn a_key_record_that_is_not_a_valid_scalar_loads_as_none(board: Board) {
         let fs = mount_erased(board.flash).await;
 
-        let mut fs = remount_with_key_record(fs, &[0; 32]).await;
+        let mut fs = remount_with_key_record(fs, &[0; 48]).await;
         assert!(fs.load_key().await.is_none());
 
-        let mut fs = remount_with_key_record(fs, &[0xFF; 32]).await;
+        let mut fs = remount_with_key_record(fs, &[0xFF; 48]).await;
         assert!(fs.load_key().await.is_none());
     }
 
@@ -344,7 +363,7 @@ mod tests {
             "registration signing took {} ms",
             started.elapsed().as_millis()
         );
-        assert_eq!(body, NEUTRAL_REGISTRATION);
+        assert_signs_as(&key, &body, NEUTRAL_REGISTRATION);
 
         let path = format!("/api/devices/{}", name.as_str());
         let started = Instant::now();
@@ -355,6 +374,41 @@ mod tests {
             "request token signing took {} ms",
             started.elapsed().as_millis()
         );
-        assert_eq!(token, NEUTRAL_TOKEN);
+        assert_signs_as(&key, &token, NEUTRAL_TOKEN);
+    }
+
+    /// Asserts that `token` signs `expected`, with `key`. Each signature draws a new nonce, so the
+    /// signatures themselves differ.
+    fn assert_signs_as(key: &SigningKey, token: &str, expected: &str) {
+        use embassy_crypto::{p384::Signature, Sha384};
+
+        let (input, signature) = token.rsplit_once('.').expect("a token has three parts");
+        assert_eq!(input, expected);
+        let mut bytes = [0u8; 96];
+        let mut bits = 0u32;
+        let mut count = 0;
+        let mut len = 0;
+        for byte in signature.bytes() {
+            let value = match byte {
+                b'A'..=b'Z' => byte - b'A',
+                b'a'..=b'z' => byte - b'a' + 26,
+                b'0'..=b'9' => byte - b'0' + 52,
+                b'-' => 62,
+                _ => 63,
+            };
+            bits = (bits << 6) | u32::from(value);
+            count += 6;
+            if count >= 8 {
+                count -= 8;
+                bytes[len] = (bits >> count) as u8;
+                len += 1;
+            }
+        }
+        assert_eq!(len, 96);
+        let signature = Signature::from_bytes(&bytes).expect("the signature does not parse");
+        key.verifying_key()
+            .expect("no verifying key")
+            .verify_prehash(&Sha384::digest(input.as_bytes()), &signature)
+            .expect("the signature does not verify");
     }
 }

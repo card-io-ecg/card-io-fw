@@ -39,7 +39,10 @@ edge-nal-embassy = { version = "0.9", default-features = false, features = [
     "udp",
 ] }
 defmt = "1"
-device-auth-firmware = { git = "https://github.com/card-io-ecg/device-auth.git", rev = "d59c2676ece41e86387fa6b1cff86f0396d325a1" }
+device-auth-firmware = { git = "https://github.com/card-io-ecg/device-auth.git", rev = "93a92a2ac5e2415c9a46a0d6cf179f700aed2933" }
+# embedded-tls and device-auth-firmware use embassy-crypto, and `links` allows one copy of it.
+embassy-crypto = { version = "0.1.0", git = "https://github.com/embassy-rs/embassy", rev = "443643e3291cad2b46d536b708bc2fc8fe2b17ab" }
+embassy-crypto-rustcrypto = { version = "0.1.0", git = "https://github.com/embassy-rs/embassy", rev = "443643e3291cad2b46d536b708bc2fc8fe2b17ab" }
 ufmt = "0.2.0"
 
 # A DHCP lease names up to 3 DNS servers.
@@ -96,19 +99,19 @@ edge-http = { workspace = true, optional = true }
 edge-nal = { workspace = true, optional = true }
 edge-nal-embassy = { workspace = true, optional = true }
 network-services = { path = "network-services", optional = true }
-rand_core = { version = "0.6", default-features = false, optional = true }
-# The crypto behind embedded-tls in `network-services`, and its random source in
-# `src/board/wifi/sta.rs`. The rev is the one embedded-tls pins.
-embassy-crypto = { git = "https://github.com/embassy-rs/embassy", rev = "443643e3291cad2b46d536b708bc2fc8fe2b17ab", optional = true }
-embassy-crypto-rustcrypto = { git = "https://github.com/embassy-rs/embassy", rev = "443643e3291cad2b46d536b708bc2fc8fe2b17ab", optional = true, features = [
-    "embassy-crypto-sha256",
-    "embassy-crypto-hmac-sha256",
-    "embassy-crypto-aes128-gcm",
+# The crypto behind embedded-tls in `network-services` and device-auth-firmware. `crypto-drivers`
+# holds the random source.
+embassy-crypto = { workspace = true, optional = true }
+# The operations that `crypto-drivers` does not serve. The ESP32-S3 has no ECC, so it also takes
+# P-256 from here.
+embassy-crypto-rustcrypto = { workspace = true, optional = true, features = [
     "embassy-crypto-p256-arith",
-    "embassy-crypto-p256-ecdh",
-    "embassy-crypto-p256-ecdsa",
     "embassy-crypto-ml-kem-768",
+    # The device key's signatures, for device-auth-firmware.
+    "embassy-crypto-sha384",
+    "embassy-crypto-p384-ecdsa",
 ] }
+crypto-drivers = { path = "crypto-drivers", optional = true }
 
 embedded-graphics.workspace = true
 embedded-hal.workspace = true
@@ -162,9 +165,9 @@ wifi = [
     "dep:edge-nal-embassy",
     "dep:embassy-net",
     "dep:network-services",
-    "dep:rand_core",
     "dep:embassy-crypto",
     "dep:embassy-crypto-rustcrypto",
+    "dep:crypto-drivers",
     "dep:smoltcp",
     "dep:replace_with",
     "esp-radio/unstable",
@@ -188,6 +191,8 @@ esp32s3 = [
     "esp-println?/esp32s3",
     "esp-bootloader-esp-idf/esp32s3",
     "esp-metadata-generated/esp32s3",
+    "embassy-crypto-rustcrypto?/embassy-crypto-p256-ecdh",
+    "embassy-crypto-rustcrypto?/embassy-crypto-p256-ecdsa",
 ]
 esp32c6 = [
     "esp-hal/esp32c6",
@@ -197,6 +202,7 @@ esp32c6 = [
     "esp-println?/esp32c6",
     "esp-bootloader-esp-idf/esp32c6",
     "esp-metadata-generated/esp32c6",
+    "crypto-drivers?/ecc",
 ]
 
 # Signal processing
@@ -229,6 +235,7 @@ defmt = [
 
     "embassy-executor/defmt",
     "embassy-net?/defmt",
+    "embassy-crypto?/defmt",
 ]
 
 # Select exactly one log transport.
@@ -246,6 +253,7 @@ members = [
     ".",
     "ads129x",
     "config-types",
+    "crypto-drivers",
     "embassy-alloc-taskpool",
     "gui",
     "log-ring",

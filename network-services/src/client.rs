@@ -70,11 +70,16 @@ impl Client {
         let stream = match base.scheme {
             Scheme::Http => Stream::Plain(socket),
             Scheme::Https => {
-                let mut tls = TlsConnection::new(socket, &mut *self.tls_read, &mut *self.tls_write);
+                let mut tls = TlsConnection::<_, Aes128GcmSha256>::new(
+                    socket,
+                    &mut *self.tls_read,
+                    &mut *self.tls_write,
+                );
                 let config = match base.ipv4() {
                     Some(_) => TlsConfig::new(),
                     None => TlsConfig::new().with_server_name(base.host),
                 };
+                // The server is not authenticated; see the server authentication decision.
                 tls.open(TlsContext::new(&config, InsecureNoVerify))
                     .await
                     .map_err(|error| {
