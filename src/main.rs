@@ -149,17 +149,13 @@ async fn main(_spawner: Spawner) {
     // the HTTP client's buffers at once, while Wi-Fi fills most of the reclaimed region. A chip
     // with PSRAM adds it as a further region at startup; without it the second internal region
     // takes both, and its extra size comes out of the main stack.
-    const RECLAIMED_SIZE: usize = const {
-        let range = esp_metadata_generated::memory_range!("DRAM2_UNINIT");
-        range.end - range.start
-    };
     const HEAP_SIZE: usize = if cfg!(soc_has_psram) {
         96 * 1024
     } else {
         144 * 1024
     };
 
-    esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: RECLAIMED_SIZE);
+    esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE);
     esp_alloc::heap_allocator!(size: HEAP_SIZE);
 
     let resources = StartupResources::initialize().await;
