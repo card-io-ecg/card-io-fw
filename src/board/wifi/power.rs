@@ -40,6 +40,17 @@ impl Power {
         self.changed.wait().await
     }
 
+    /// Waits until the guards change, or `idle` passed.
+    #[cfg(wifi_has_wifi6)]
+    pub(super) async fn stays_idle(&self, idle: Duration) -> bool {
+        if with_timeout(idle, self.changed.wait()).await.is_ok() {
+            // The station task sees the change too.
+            self.changed.signal(());
+            return false;
+        }
+        true
+    }
+
     pub(super) fn applied(&self) {
         self.applied.signal(());
     }

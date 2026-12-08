@@ -54,6 +54,8 @@ pub mod ap_sta;
 mod power;
 pub mod sta;
 pub mod time_sync;
+#[cfg(wifi_has_wifi6)]
+mod twt;
 
 pub struct WifiDriver {
     state: WifiDriverState,

@@ -1,5 +1,7 @@
 use core::{alloc::AllocError, cell::RefCell, cmp::Reverse, future::pending};
 
+#[cfg(wifi_has_wifi6)]
+use super::twt::{self, Twt};
 use crate::{
     board::{
         initialized::Context,
@@ -35,6 +37,8 @@ use esp_radio::wifi::{
     sta::StationConfig,
     AuthenticationMethodConfig, Config, Interface, PowerSaveMode, WifiController,
 };
+#[cfg(wifi_has_wifi6)]
+use esp_radio::wifi::{twt::Config as TwtConfig, Protocol, Protocols};
 use gui::widgets::wifi_client::WifiClientState;
 use heapless::String;
 use macros as cardio;
@@ -401,6 +405,8 @@ pub(super) struct StaController {
     power: Rc<Power>,
     /// `None` until the first mode is set.
     power_save: Option<PowerSaveMode>,
+    #[cfg(wifi_has_wifi6)]
+    twt: Twt,
 }
 
 impl StaController {
@@ -414,6 +420,8 @@ impl StaController {
             networks_changed: handle.networks_changed.clone(),
             power: handle.power.clone(),
             power_save: None,
+            #[cfg(wifi_has_wifi6)]
+            twt: Twt::Off,
             access_point,
             next_step: Some(Instant::now()),
             controller_state: StaControllerState::ScanAndConnect,
@@ -433,12 +441,23 @@ impl StaController {
 
         let client_config = self.config(StationConfig::default());
         unwrap!(set_config(controller, &client_config));
-        self.sync_power(controller);
+        #[cfg(wifi_has_wifi6)]
+        if let Err(e) = controller.twt_config(&TwtConfig::default().with_enable_keep_alive(true)) {
+            error!("Failed to configure iTWT: {:?}", e);
+        }
+        self.sync_power(controller).await;
     }
 
-    /// Power save stays off while an `Awake` guard lives.
-    pub(super) fn sync_power(&mut self, controller: &mut WifiController<'_>) {
+    /// Power save and iTWT stay off while an `Awake` guard lives.
+    pub(super) async fn sync_power(&mut self, controller: &mut WifiController<'_>) {
         let wanted = self.power.wanted();
+        #[cfg(wifi_has_wifi6)]
+        if wanted == PowerSaveMode::None {
+            twt::teardown(controller).await;
+            if self.twt == Twt::Active {
+                self.twt = Twt::Off;
+            }
+        }
         if self.power_save != Some(wanted) {
             match controller.set_power_saving(wanted) {
                 Ok(()) => self.power_save = Some(wanted),
@@ -446,6 +465,16 @@ impl StaController {
             }
         }
         self.power.applied();
+        // The access point serves its clients awake.
+        #[cfg(wifi_has_wifi6)]
+        if wanted != PowerSaveMode::None
+            && self.twt == Twt::Off
+            && self.access_point.is_none()
+            && self.controller_state.is_connected()
+            && self.power.stays_idle(twt::IDLE_FIRST).await
+        {
+            self.twt = twt::setup(controller).await;
+        }
     }
 
     pub(super) async fn wait_for_power_change(&self) {
@@ -546,8 +575,13 @@ impl StaController {
         self.state
             .update(StationStatus::Joining(connect_to.ssid.clone()));
 
-        let station_config = StationConfig::default()
-            .with_listen_interval(LISTEN_INTERVAL)
+        let station_config = StationConfig::default().with_listen_interval(LISTEN_INTERVAL);
+        // iTWT needs 802.11ax, which the 2.4 GHz default leaves out.
+        #[cfg(wifi_has_wifi6)]
+        let station_config = station_config.with_protocols(
+            Protocols::default().with_2_4(Protocol::B | Protocol::G | Protocol::N | Protocol::AX),
+        );
+        let station_config = station_config
             .with_ssid(unwrap!(connect_to.ssid.as_str().try_into()))
             .with_authentication(AuthenticationMethodConfig::Wpa2Personal(unwrap!(
                 connect_to.pass.as_str().try_into()
@@ -591,6 +625,10 @@ impl StaController {
     }
 
     pub(super) fn on_disconnected(&mut self) {
+        #[cfg(wifi_has_wifi6)]
+        {
+            self.twt = Twt::Off;
+        }
         self.state.update(StationStatus::Disconnected);
         self.controller_state = StaControllerState::ScanAndConnect;
         self.next_step = Some(Instant::now());
@@ -700,7 +738,7 @@ impl StaController {
 
                 // A new link can start with the power save mode of the driver default.
                 self.power_save = None;
-                self.sync_power(controller);
+                self.sync_power(controller).await;
                 Some(CONTINUE)
             }
 
@@ -758,7 +796,9 @@ async fn sta_task(
                             .await;
                     }
                     Either4::Third(()) => sta_controller.on_networks_changed(),
-                    Either4::Fourth(()) => sta_controller.sync_power(&mut resources.controller),
+                    Either4::Fourth(()) => {
+                        sta_controller.sync_power(&mut resources.controller).await
+                    }
 
                     _ => {}
                 }
