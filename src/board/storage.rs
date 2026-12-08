@@ -11,8 +11,9 @@ use config_types::{
 #[cfg(feature = "wifi")]
 use ekv::config::MAX_VALUE_SIZE;
 use ekv::{CommitError, Database, FormatError, MountError, ReadError, ReadTransaction, WriteError};
-use embassy_sync::once_lock::OnceLock;
-use embassy_sync_06::blocking_mutex::raw::CriticalSectionRawMutex as EkvRawMutex;
+use embassy_sync::{
+    blocking_mutex::raw::CriticalSectionRawMutex as EkvRawMutex, once_lock::OnceLock,
+};
 use esp_hal::{
     flash::{Config as FlashConfig, Flash},
     peripherals::FLASH,

@@ -3,7 +3,7 @@ use core::ptr;
 use embedded_hal::spi::{Error, ErrorKind, ErrorType};
 use embedded_hal_async::spi::SpiBus;
 use esp_hal::{
-    dma::{BurstConfig, DmaDescriptor, DmaError, DmaTxBuffer, Preparation},
+    dma::{DmaDescriptor, DmaError, DmaTxBuffer, Preparation},
     gpio::interconnect::{InputSignal, PeripheralInput, PeripheralOutput},
     parl_io::{
         self, BitPackOrder, ClkOutPin, ConfigError, ParlIo, ParlIoTx, ParlIoTxTransfer, RxCreator,
@@ -230,7 +230,8 @@ unsafe impl DmaTxBuffer for TxSlice<'_> {
     fn prepare(&mut self) -> Preparation {
         Preparation {
             start: ptr::from_mut(self.descriptor),
-            burst_transfer: BurstConfig::default(),
+            // The data can start at any address.
+            burst_align: None,
             check_owner: None,
             auto_write_back: false,
         }

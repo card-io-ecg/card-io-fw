@@ -27,7 +27,7 @@ mod tests {
     use defmt::info;
     use device_auth_firmware::{parse_code, registration, request_token};
     use ekv::{config::MAX_VALUE_SIZE, flash::Flash, Database};
-    use embassy_sync_06::blocking_mutex::raw::NoopRawMutex;
+    use embassy_sync::blocking_mutex::raw::NoopRawMutex;
     use embassy_time::Instant;
     use esp_bootloader_esp_idf::partitions::{
         read_partition_table, FlashStorage, PARTITION_TABLE_MAX_LEN,
