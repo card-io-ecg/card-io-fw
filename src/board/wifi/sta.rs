@@ -249,9 +249,7 @@ impl StaClient {
         &'c mut self,
         base: &BaseUrl<'_>,
     ) -> Result<Connection<'c>, ClientError> {
-        self.client
-            .connect(self.stack, WifiRng::default(), base)
-            .await
+        self.client.connect(self.stack, base).await
     }
 }
 
@@ -279,6 +277,17 @@ impl rand_core::RngCore for WifiRng {
 }
 
 impl rand_core::CryptoRng for WifiRng {}
+
+/// The embassy-crypto random source, which draws the TLS key shares. TLS runs only with Wi-Fi up.
+struct RngDriver;
+
+impl embassy_crypto::driver::Rng for RngDriver {
+    fn fill_bytes(buf: &mut [u8]) {
+        Rng::new().read(buf);
+    }
+}
+
+embassy_crypto::rng_impl!(RngDriver);
 
 pub(super) struct StaState {
     connection_task_control: TaskController<(), StaTaskResources>,

@@ -11,9 +11,11 @@ edge-http.workspace = true
 embassy-net.workspace = true
 embassy-time.workspace = true
 embedded-io-async.workspace = true
-embedded-tls = { version = "0.19", default-features = false }
+# embedded-tls `main` (2026-12-11): the server can refuse TLS 1.3 without a post-quantum hybrid key
+# share, and 0.19 offers only P-256. `p256` + `mlkem` offer SecP256r1MLKEM768. The firmware links
+# the embassy-crypto drivers and the random source.
+embedded-tls = { git = "https://github.com/embassy-rs/embedded-tls.git", rev = "fb3d9c1", default-features = false, features = ["p256", "mlkem"] }
 heapless.workspace = true
-rand_core = { version = "0.6", default-features = false }
 
 [dev-dependencies]
 embassy-futures = "0.1"

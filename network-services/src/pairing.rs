@@ -13,7 +13,6 @@ use device_auth_firmware::{registration, request_token};
 use edge_http::Method;
 use embassy_net::Stack;
 use embassy_time::{with_timeout, Duration};
-use rand_core::CryptoRngCore;
 
 use crate::{
     client::Client,
@@ -371,7 +370,6 @@ pub enum Outcome {
 struct Link<'a> {
     client: &'a mut Client,
     stack: Stack<'a>,
-    rng: &'a mut dyn CryptoRngCore,
     base: BaseUrl<'a>,
 }
 
@@ -384,11 +382,7 @@ impl Link<'_> {
     // The answer is decided by its status and counter header. The body stays unread, and
     // dropping the connection discards it.
     async fn exchange(&mut self, request: &Request<'_>) -> Option<Answer> {
-        let mut connection = self
-            .client
-            .connect(self.stack, &mut *self.rng, &self.base)
-            .await
-            .ok()?;
+        let mut connection = self.client.connect(self.stack, &self.base).await.ok()?;
         let response = connection.send(request).await.ok()?;
         Some(Answer {
             status: response.status,
@@ -401,7 +395,6 @@ impl Link<'_> {
 pub async fn perform(
     client: &mut Client,
     stack: Stack<'_>,
-    rng: &mut dyn CryptoRngCore,
     base_url: &str,
     name: &Name,
     counters: &mut Counters,
@@ -414,7 +407,6 @@ pub async fn perform(
     let mut link = Link {
         client,
         stack,
-        rng,
         base,
     };
     match job {

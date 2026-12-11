@@ -76,7 +76,6 @@ async fn run(
     perform(
         &mut client.client,
         client.stack,
-        &mut WifiRng::default(),
         &url,
         name,
         &mut *counters.lock().await,
