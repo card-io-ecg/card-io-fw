@@ -47,6 +47,10 @@ use esp_rtos::embassy::InterruptExecutor;
 esp_bootloader_esp_idf::esp_app_desc!();
 
 mod board;
+
+// The RustCrypto drivers behind embedded-tls.
+#[cfg(feature = "wifi")]
+use embassy_crypto_rustcrypto as _;
 pub mod human_readable;
 mod panic;
 mod states;

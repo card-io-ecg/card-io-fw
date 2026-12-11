@@ -97,6 +97,18 @@ edge-nal = { workspace = true, optional = true }
 edge-nal-embassy = { workspace = true, optional = true }
 network-services = { path = "network-services", optional = true }
 rand_core = { version = "0.6", default-features = false, optional = true }
+# The crypto behind embedded-tls in `network-services`, and its random source in
+# `src/board/wifi/sta.rs`. The rev is the one embedded-tls pins.
+embassy-crypto = { git = "https://github.com/embassy-rs/embassy", rev = "443643e3291cad2b46d536b708bc2fc8fe2b17ab", optional = true }
+embassy-crypto-rustcrypto = { git = "https://github.com/embassy-rs/embassy", rev = "443643e3291cad2b46d536b708bc2fc8fe2b17ab", optional = true, features = [
+    "embassy-crypto-sha256",
+    "embassy-crypto-hmac-sha256",
+    "embassy-crypto-aes128-gcm",
+    "embassy-crypto-p256-arith",
+    "embassy-crypto-p256-ecdh",
+    "embassy-crypto-p256-ecdsa",
+    "embassy-crypto-ml-kem-768",
+] }
 
 embedded-graphics.workspace = true
 embedded-hal.workspace = true
@@ -151,6 +163,8 @@ wifi = [
     "dep:embassy-net",
     "dep:network-services",
     "dep:rand_core",
+    "dep:embassy-crypto",
+    "dep:embassy-crypto-rustcrypto",
     "dep:smoltcp",
     "dep:replace_with",
     "esp-radio/unstable",
@@ -209,6 +223,7 @@ defmt = [
     "gui/defmt",
     "signal-processing/defmt",
     "network-services?/defmt",
+    "embassy-crypto?/defmt",
     "heapless/defmt",
     "display-interface/defmt-03",
 
