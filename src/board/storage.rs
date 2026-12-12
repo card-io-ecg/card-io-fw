@@ -37,7 +37,8 @@ const CONFIG_KEY: &[u8] = b"config";
 const DEVICE_KEY: &[u8] = b"device_key";
 const VERSION_KEY: &[u8] = b"version";
 #[cfg(feature = "wifi")]
-const DEVICE_KEY_LEN: usize = 32;
+// A 32-byte record is the P-256 key of older firmware, and the device pairs again.
+const DEVICE_KEY_LEN: usize = 48;
 /// The store keeps the newest log records, about 4.1 kB each.
 const STORED_LOG_RECORDS: u8 = 32;
 
@@ -370,9 +371,9 @@ impl FileSystem {
         match loaded {
             Ok(None) => None,
             Ok(Some((key, DEVICE_KEY_LEN))) => {
-                let key = SigningKey::from_bytes(&key.into()).ok();
+                let key = SigningKey::from_bytes(&key).ok();
                 if key.is_none() {
-                    warn!("Stored device key is not a valid P-256 scalar");
+                    warn!("Stored device key is not a valid P-384 scalar");
                 }
                 key
             }
